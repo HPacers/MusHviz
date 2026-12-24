@@ -6,6 +6,7 @@ config_version=5
 
 config/name="MusHviz"
 run/main_scene="res://scenes/main.tscn"
+config/icon="res://icon.svg"
 config/features=PackedStringArray("4.3", "Mobile")
 
 [autoload]
@@ -27,6 +28,7 @@ window/handheld/orientation=6
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 environment/defaults/default_clear_color=Color(0.005, 0.008, 0.02, 1)
+textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
