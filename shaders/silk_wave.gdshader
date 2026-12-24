@@ -2,10 +2,15 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 
 // PS3 Silk Waves: вершинная деформация шёлковых лент от частот + Fresnel/HDR-края.
-// Глобальные параметры (project.godot > shader_globals):
-// sub_bass, bass, mids, highs, energy, beat.
+// Параметры частот — обычные uniform'ы, обновляются AudioAnalyzer.push_to_material().
 // Лёгкий value-noise без циклов — подходит для мобильного GPU.
 
+uniform float sub_bass = 0.0;
+uniform float bass = 0.0;
+uniform float mids = 0.0;
+uniform float highs = 0.0;
+uniform float energy = 0.0;
+uniform float beat = 0.0;
 uniform float layer_offset = 0.0;
 uniform float layer_speed = 1.0;
 uniform vec4 palette_a = vec4(0.2, 0.6, 1.0, 1.0);

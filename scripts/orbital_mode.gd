@@ -15,6 +15,7 @@ const RING_COLORS := [
 
 var _env: Environment
 var _sky: Sky
+var _sky_mat: ShaderMaterial
 var _planet: MeshInstance3D
 var _planet_mat: ShaderMaterial
 var _rings: Array[MeshInstance3D] = []
@@ -33,10 +34,10 @@ func setup(env: Environment) -> void:
 
 
 func _build_sky() -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = SKY_SHADER
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = SKY_SHADER
 	_sky = Sky.new()
-	_sky.sky_material = mat
+	_sky.sky_material = _sky_mat
 
 
 func _build_planet() -> void:
@@ -96,6 +97,8 @@ func _process(delta: float) -> void:
 		return
 	_flash = move_toward(_flash, 0.0, delta * 1.5)
 	_planet_mat.set_shader_parameter("flash", _flash)
+	AudioAnalyzer.push_to_material(_planet_mat)
+	AudioAnalyzer.push_to_material(_sky_mat)
 	_planet.rotation.y += delta * 0.05 * spin_scale
 	var bands := [
 		AudioAnalyzer.sub_bass,

@@ -62,6 +62,7 @@ func _build_sparks() -> void:
 func _process(_delta: float) -> void:
 	for i in _materials.size():
 		_materials[i].set_shader_parameter("layer_speed", _base_speeds[i] * speed_scale)
+		AudioAnalyzer.push_to_material(_materials[i])
 	if _process_material != null:
 		var boost := AudioAnalyzer.highs
 		_process_material.initial_velocity_min = 0.2 + boost * 1.5

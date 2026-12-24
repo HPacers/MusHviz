@@ -1,7 +1,9 @@
 shader_type sky;
 
 // Orbital / Gaia: звёздное небо (hash-звёзды с мерцанием) + лёгкий бит-пульс.
-// Глобальные параметры: sub_bass, bass, mids, highs, energy, beat.
+// beat — uniform, обновляется AudioAnalyzer.push_to_material().
+
+uniform float beat = 0.0;
 
 float hash(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);

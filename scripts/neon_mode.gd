@@ -143,6 +143,7 @@ func _process(delta: float) -> void:
 	_src_camera.rotation.x = sin(_frame * 0.01) * 0.2
 	for mat in _shape_materials:
 		mat.set_shader_parameter("flash", _flash)
+		AudioAnalyzer.push_to_material(mat)
 	# Ping-pong: рендерим только один буфер за кадр, второй — источник
 	# предыдущего кадра (содержит кадр N-1).
 	var next_index := _frame % 2
@@ -152,5 +153,6 @@ func _process(delta: float) -> void:
 	mat.set_shader_parameter("screen_tex", _src_view.get_texture())
 	mat.set_shader_parameter("prev_tex", prev_fb.get_texture())
 	mat.set_shader_parameter("swirl", _swirl)
+	AudioAnalyzer.push_to_material(mat)
 	next_fb.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_display_material.albedo_texture = next_fb.get_texture()

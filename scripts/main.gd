@@ -215,10 +215,9 @@ func _build_hud() -> void:
 	menu_button = Button.new()
 	menu_button.text = "Меню"
 	menu_button.custom_minimum_size = Vector2(0, UiTheme.BUTTON_HEIGHT)
-	menu_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE)
 	menu_button.pressed.connect(_toggle_drawer)
 	hud_root.add_child(menu_button)
-	menu_button.position += Vector2(-12, 0)
+	_layout_menu_button.call_deferred()
 
 	file_dialog = FileDialog.new()
 	file_dialog.use_native_dialog = false
@@ -303,9 +302,17 @@ func _on_library_close() -> void:
 
 func _on_viewport_resized() -> void:
 	_apply_safe_area()
+	_layout_menu_button()
 	neon.resize(get_viewport().get_visible_rect().size)
 	if not _drawer_open:
 		_drawer.position.y = get_viewport().get_visible_rect().size.y
+
+
+func _layout_menu_button() -> void:
+	if not is_instance_valid(menu_button):
+		return
+	var logical := get_viewport().get_visible_rect().size
+	menu_button.position = Vector2(logical.x - menu_button.size.x - 12.0, (logical.y - menu_button.size.y) * 0.5)
 
 
 func _toggle_drawer() -> void:
@@ -476,6 +483,8 @@ func _on_files_pressed() -> void:
 		_request_audio_permissions()
 		status_label.text = "Разрешите доступ к медиа, затем нажмите «Файлы» снова"
 		return
+	if OS.get_name() == "Android" and DirAccess.dir_exists_absolute("/storage/emulated/0"):
+		file_dialog.current_dir = "/storage/emulated/0"
 	file_dialog.popup_centered()
 
 
@@ -515,6 +524,9 @@ func _on_mic_pressed() -> void:
 
 func _on_play_pause() -> void:
 	var active := mic_player if AudioAnalyzer.source == AudioAnalyzer.SOURCE_MIC else music_player
+	if not active.playing and active.stream == null:
+		status_label.text = "Сначала выберите трек или источник звука"
+		return
 	if active.playing and not active.stream_paused:
 		active.stream_paused = true
 		play_pause_button.text = "Play"

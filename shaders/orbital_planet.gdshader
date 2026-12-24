@@ -3,8 +3,11 @@ render_mode unshaded, cull_back;
 
 // Orbital / Gaia (PS3 Earth): планета с атмосферным Fresnel-ореолом,
 // пульсирующими «огородними огнями» (noise) и energy-сеткой от частот.
-// Глобальные параметры: sub_bass, bass, mids, highs, energy, beat.
+// Параметры частот — uniform'ы, обновляются AudioAnalyzer.push_to_material().
 
+uniform float bass = 0.0;
+uniform float mids = 0.0;
+uniform float beat = 0.0;
 uniform float flash = 0.0;
 uniform vec4 atmosphere_color = vec4(0.2, 0.8, 3.0, 1.0);
 uniform vec4 city_color = vec4(3.0, 1.5, 0.4, 1.0);
@@ -32,10 +35,10 @@ void vertex() {
 void fragment() {
 	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	float n = noise(v_uv * vec2(60.0, 30.0));
-	float cities = step(0.78, n) * (0.5 + bass + beat * 0.8 + flash);
-	float grid = pow(abs(sin(v_uv.x * 60.0) * sin(v_uv.y * 30.0)), 10.0) * (0.3 + mids);
+	float cities = step(0.82, n) * (0.5 + bass + beat * 0.8 + flash);
+	float grid = pow(abs(sin(v_uv.x * 60.0) * sin(v_uv.y * 30.0)), 10.0) * (0.2 + mids * 0.6);
 	vec3 col = vec3(0.02, 0.03, 0.08);
-	col += atmosphere_color.rgb * fresnel * (1.5 + beat * 0.5 + flash);
+	col += atmosphere_color.rgb * fresnel * (1.1 + beat * 0.4 + flash);
 	col += city_color.rgb * (cities + grid);
 	ALBEDO = col;
 	ALPHA = 1.0;

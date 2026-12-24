@@ -2,9 +2,10 @@ extends Node
 ## AudioAnalyzer (autoload).
 ## Читает AudioEffectSpectrumAnalyzerInstance с шин "Music" и "Mic"
 ## (Godot 4: magnitude читаются с instance через AudioServer.get_bus_effect_instance),
-## сглаживает значения (быстрая атака / плавный спад), детектирует бит
-## и публикует всё в глобальные параметры шейдеров:
-## sub_bass, bass, mids, highs, energy, beat.
+## сглаживает значения (быстрая атака / плавный спад) и детектирует бит.
+## Значения публикуются в публичные поля и отправляются в uniform'ы материалов
+## шейдеров через push_to_material() (глобальные шейдерные параметры в рантайме
+## в этой сборке Godot не регистрируются, поэтому используются обычные uniform'ы).
 
 const SOURCE_NONE := "none"
 const SOURCE_MUSIC := "music"
@@ -47,6 +48,18 @@ func _ready() -> void:
 	for band in BAND_RANGES:
 		_smooth[band] = 0.0
 	_smooth["energy"] = 0.0
+
+
+## Отправляет актуальные значения анализатора в uniform'ы shader-материала.
+func push_to_material(mat: ShaderMaterial) -> void:
+	if mat == null:
+		return
+	mat.set_shader_parameter("sub_bass", sub_bass)
+	mat.set_shader_parameter("bass", bass)
+	mat.set_shader_parameter("mids", mids)
+	mat.set_shader_parameter("highs", highs)
+	mat.set_shader_parameter("energy", energy)
+	mat.set_shader_parameter("beat", beat)
 
 
 func _find_analyzer(bus_name: String) -> Vector2i:
@@ -119,9 +132,3 @@ func _publish() -> void:
 	mids = _smooth["mids"]
 	highs = _smooth["highs"]
 	energy = _smooth["energy"]
-	RenderingServer.global_shader_parameter_set("sub_bass", sub_bass)
-	RenderingServer.global_shader_parameter_set("bass", bass)
-	RenderingServer.global_shader_parameter_set("mids", mids)
-	RenderingServer.global_shader_parameter_set("highs", highs)
-	RenderingServer.global_shader_parameter_set("energy", energy)
-	RenderingServer.global_shader_parameter_set("beat", beat)

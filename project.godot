@@ -31,12 +31,3 @@ renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 environment/defaults/default_clear_color=Color(0.005, 0.008, 0.02, 1)
 textures/vram_compression/import_etc2_astc=true
-
-[shader_globals]
-
-sub_bass={"type":"float","value":0.0}
-bass={"type":"float","value":0.0}
-mids={"type":"float","value":0.0}
-highs={"type":"float","value":0.0}
-energy={"type":"float","value":0.0}
-beat={"type":"float","value":0.0}

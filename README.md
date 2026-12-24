@@ -15,8 +15,10 @@ Godot 4.3+, renderer **Mobile** (Vulkan), экспорт в **APK (Android, arm6
     чтобы сигнал анализировался, но не выходил в динамики (без эха и свиста).
 - `AudioAnalyzer` (autoload): полосы `sub_bass` 20–60 Гц, `bass` 60–250 Гц,
   `mids` 250–2000 Гц, `highs` 2000–16000 Гц, `energy`, детектор бита `beat`.
-  Сглаживание fast attack / slow release, публикация в Global Shader Parameters
-  (`sub_bass`, `bass`, `mids`, `highs`, `energy`, `beat`).
+  Сглаживание fast attack / slow release. Значения отправляются в **uniform'ы
+  шейдеров** через `AudioAnalyzer.push_to_material()` (явная регистрация
+  глобальных шейдерных параметров в рантайме Godot 4.3 не работает, поэтому
+  глобальные параметры шейдеров не используются).
 - `WorldEnvironment`: ACES tonemap + HDR Glow (Screen, threshold 0.9).
 - Тестовый шейдер `shaders/bands_debug.gdshader`: 5 HDR-столбцов (>1.0 emissive)
   для проверки анализатора и блюма.

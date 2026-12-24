@@ -1,8 +1,15 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
-// Тестовый режим Этапа 1: 5 HDR-столбцов на глобальных параметрах AudioAnalyzer.
+// Тестовый режим: 5 HDR-столбцов на параметрах AudioAnalyzer (uniform'ы).
 // Эмиссивные значения намеренно выше 1.0, чтобы worked HDR Glow (bloom).
+
+uniform float sub_bass = 0.0;
+uniform float bass = 0.0;
+uniform float mids = 0.0;
+uniform float highs = 0.0;
+uniform float energy = 0.0;
+uniform float beat = 0.0;
 
 varying vec2 uv;
 
