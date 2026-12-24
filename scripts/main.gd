@@ -10,6 +10,7 @@ const LibraryPanel = preload("res://scripts/library_panel.gd")
 const SilkWaves = preload("res://scripts/silk_waves.gd")
 const NeonMode = preload("res://scripts/neon_mode.gd")
 const OrbitalMode = preload("res://scripts/orbital_mode.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
 
 var music_player: AudioStreamPlayer
 var mic_player: AudioStreamPlayer
@@ -30,7 +31,7 @@ var _env: Environment
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _mode := 0 # 0 = Silk Waves, 1 = Neon, 2 = Orbital
-var mode_button: Button
+var mode_option: OptionButton
 
 var _queue: Array = []
 var _queue_index := -1
@@ -121,6 +122,7 @@ func _build_hud() -> void:
 	add_child(layer)
 	hud_root = Control.new()
 	hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.theme = UiTheme.build()
 	layer.add_child(hud_root)
 
 	var margin := MarginContainer.new()
@@ -129,46 +131,73 @@ func _build_hud() -> void:
 	hud_root.add_child(margin)
 
 	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 16)
 	margin.add_child(vbox)
 
+	# Верхняя панель: бренд и выбор визуального пресета.
 	var top := HBoxContainer.new()
 	vbox.add_child(top)
-	top.add_child(_make_button("Yandex", _on_yandex_pressed))
-	top.add_child(_make_button("Files", _on_files_pressed))
-	top.add_child(_make_button("Mic", _on_mic_pressed))
-	mode_button = _make_button("Mode: Silk", _on_mode_pressed)
-	top.add_child(mode_button)
+	var brand := Label.new()
+	brand.text = "MusHviz"
+	brand.add_theme_font_size_override("font_size", 38)
+	top.add_child(brand)
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(top_spacer)
+	mode_option = OptionButton.new()
+	mode_option.add_item("Silk Waves")
+	mode_option.add_item("Neon")
+	mode_option.add_item("Orbital")
+	mode_option.custom_minimum_size = Vector2(0, UiTheme.CONTROL_HEIGHT)
+	mode_option.item_selected.connect(_on_mode_selected)
+	top.add_child(mode_option)
+
+	# Кнопки источников звука — крупные, под палец.
+	var sources := HBoxContainer.new()
+	sources.add_theme_constant_override("separation", 12)
+	vbox.add_child(sources)
+	sources.add_child(_make_button("Яндекс", _on_yandex_pressed))
+	sources.add_child(_make_button("Файлы", _on_files_pressed))
+	sources.add_child(_make_button("Микрофон", _on_mic_pressed))
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(spacer)
 
 	status_label = Label.new()
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(status_label)
 
+	# Нижняя панель плеера: обложка, название/исполнитель, Play/Pause.
 	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 16)
 	vbox.add_child(bottom)
 	cover_rect = TextureRect.new()
-	cover_rect.custom_minimum_size = Vector2(64, 64)
+	cover_rect.custom_minimum_size = Vector2(96, 96)
 	cover_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cover_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	bottom.add_child(cover_rect)
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(titles)
 	track_label = Label.new()
-	track_label.text = "MusHviz — Stage 3"
+	track_label.text = "MusHviz"
+	track_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	titles.add_child(track_label)
 	artist_label = Label.new()
 	artist_label.text = ""
+	artist_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	titles.add_child(artist_label)
 	play_pause_button = _make_button("Play", _on_play_pause)
+	play_pause_button.custom_minimum_size = Vector2(150, UiTheme.BUTTON_HEIGHT)
 	bottom.add_child(play_pause_button)
 
 	library_panel = LibraryPanel.new()
 	library_panel.client = yandex
 	library_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	library_panel.visible = false
+	library_panel.close_requested.connect(_on_library_close)
 	library_panel.track_selected.connect(_on_yandex_track_selected)
 	library_panel.tracks_loaded.connect(_on_tracks_loaded)
 	hud_root.add_child(library_panel)
@@ -178,7 +207,7 @@ func _build_hud() -> void:
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.filters = PackedStringArray(["*.mp3, *.ogg, *.wav ; Audio files"])
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	file_dialog.title = "Open audio file"
+	file_dialog.title = "Открыть аудиофайл"
 	file_dialog.size = Vector2i(900, 600)
 	file_dialog.files_selected.connect(_on_files_selected)
 	add_child(file_dialog)
@@ -187,7 +216,7 @@ func _build_hud() -> void:
 func _make_button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 56)
+	b.custom_minimum_size = Vector2(0, UiTheme.BUTTON_HEIGHT)
 	if action.is_valid():
 		b.pressed.connect(action)
 	return b
@@ -196,13 +225,23 @@ func _make_button(text: String, action: Callable) -> Button:
 func _apply_safe_area() -> void:
 	if not is_instance_valid(hud_root):
 		return
+	var logical := get_viewport().get_visible_rect().size
+	var physical := Vector2(DisplayServer.window_get_size())
+	var sx := 1.0
+	var sy := 1.0
+	if logical.x > 0.0 and logical.y > 0.0 and physical.x > 0.0 and physical.y > 0.0:
+		# Safe Area возвращается в физических пикселях, а Control — в логических
+		# (при stretch canvas_items они отличаются).
+		sx = physical.x / logical.x
+		sy = physical.y / logical.y
 	var area := DisplayServer.get_display_safe_area()
-	var viewport_size := get_viewport().get_visible_rect().size
+	var area_pos := Vector2(area.position.x / sx, area.position.y / sy)
+	var area_end := Vector2(area.end.x / sx, area.end.y / sy)
 	var margin := hud_root.get_node("SafeArea") as MarginContainer
-	margin.add_theme_constant_override("margin_left", area.position.x)
-	margin.add_theme_constant_override("margin_top", area.position.y)
-	margin.add_theme_constant_override("margin_right", int(viewport_size.x) - area.end.x)
-	margin.add_theme_constant_override("margin_bottom", int(viewport_size.y) - area.end.y)
+	margin.add_theme_constant_override("margin_left", int(area_pos.x) + 16)
+	margin.add_theme_constant_override("margin_top", int(area_pos.y) + 16)
+	margin.add_theme_constant_override("margin_right", int(logical.x - area_end.x) + 16)
+	margin.add_theme_constant_override("margin_bottom", int(logical.y - area_end.y) + 16)
 
 
 func _process(_delta: float) -> void:
@@ -235,12 +274,15 @@ func _read_gamepad() -> void:
 			orbital.spin_scale = 1.0 + lt * 2.0
 
 
-func _on_mode_pressed() -> void:
-	_mode = (_mode + 1) % 3
+func _on_mode_selected(index: int) -> void:
+	_mode = index
 	silk.visible = _mode == 0
 	neon.set_active(_mode == 1)
 	orbital.set_active(_mode == 2)
-	mode_button.text = ["Mode: Silk", "Mode: Neon", "Mode: Orbital"][_mode]
+
+
+func _on_library_close() -> void:
+	library_panel.visible = false
 
 
 func _on_viewport_resized() -> void:
@@ -349,7 +391,7 @@ func _on_yandex_pressed() -> void:
 
 
 func _on_auth_failed() -> void:
-	status_label.text = "Yandex token invalid or expired — check the token field"
+	status_label.text = "Токен Яндекс недействителен или истёк — проверьте поле токена"
 
 
 func _on_tracks_loaded(tracks: Array) -> void:
@@ -365,12 +407,12 @@ func _on_yandex_track_selected(track: Dictionary) -> void:
 
 func _play_yandex_track(track: Dictionary) -> void:
 	_yandex_active = true
-	status_label.text = "Loading: " + track["title"]
+	status_label.text = "Загрузка: " + track["title"]
 	var stream: AudioStreamMP3 = _stream_cache.get(track["id"])
 	if stream == null:
 		stream = await yandex.download_track(track["id"])
 	if stream == null:
-		status_label.text = "Unavailable: " + yandex.last_error
+		status_label.text = "Недоступен: " + yandex.last_error
 		return
 	mic_player.stop()
 	music_player.stream = stream
@@ -415,7 +457,7 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 		return
 	var stream := AudioFileLoader.load_audio(paths[0])
 	if stream == null:
-		status_label.text = "Cannot load: " + paths[0].get_file()
+		status_label.text = "Не удалось загрузить: " + paths[0].get_file()
 		return
 	_yandex_active = false
 	mic_player.stop()
@@ -423,7 +465,7 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 	music_player.play()
 	AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_MUSIC)
 	track_label.text = paths[0].get_file()
-	artist_label.text = "Local file"
+	artist_label.text = "Локальный файл"
 	play_pause_button.text = "Pause"
 	status_label.text = ""
 
@@ -431,15 +473,15 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 func _on_mic_pressed() -> void:
 	if not _mic_permission_granted():
 		_request_audio_permissions()
-		status_label.text = "Grant RECORD_AUDIO, then tap Mic again"
+		status_label.text = "Разрешите микрофон, затем нажмите «Микрофон» снова"
 		return
 	_yandex_active = false
 	music_player.stop()
 	if not mic_player.playing:
 		mic_player.play()
 	AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_MIC)
-	track_label.text = "Live mic input"
-	artist_label.text = "Silent to speakers"
+	track_label.text = "Живой вход с микрофона"
+	artist_label.text = "Тихо для динамиков"
 	play_pause_button.text = "Pause"
 	status_label.text = ""
 

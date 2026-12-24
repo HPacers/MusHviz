@@ -9,6 +9,14 @@ const API := "https://api.music.yandex.net"
 const SIGN_SALT := "XGRlBW9FXlekgbPrRHuSiA"
 const CONFIG_PATH := "user://config.cfg"
 
+# Коды сетевых ошибок HTTPRequest (эмпирически проверены на Godot 4.3).
+const NET_ERROR_TEXT := {
+	1: "Сеть недоступна",
+	2: "Ошибка соединения",
+	3: "Не удалось решить DNS-имя сервера",
+	4: "Не удалось подключиться к серверу",
+}
+
 var token := ""
 var uid := 0
 var last_error := ""
@@ -27,7 +35,7 @@ func save_token(new_token: String) -> void:
 	var config := ConfigFile.new()
 	config.set_value("yandex", "token", token)
 	var err := config.save(CONFIG_PATH)
-	last_error = "" if err == OK else "Cannot save config: %d" % err
+	last_error = "" if err == OK else "Не удалось сохранить конфиг: %d" % err
 
 
 func load_token() -> void:
@@ -49,7 +57,7 @@ func _http_get(url: String, authorize := true) -> Dictionary:
 	var headers := PackedStringArray()
 	if authorize:
 		if not is_authorized():
-			last_error = "No OAuth token"
+			last_error = "Токен не задан"
 			return {"ok": false}
 		headers.append("Authorization: OAuth " + token)
 	var req := HTTPRequest.new()
@@ -66,14 +74,15 @@ func _http_get(url: String, authorize := true) -> Dictionary:
 	var body: PackedByteArray = result[3]
 	# 0 = успешный результат HTTPClient (enum Result в 4.3 не экспортируется в ClassDB).
 	if net_result != 0:
-		last_error = "Network error %d for %s" % [net_result, url]
+		var reason: String = NET_ERROR_TEXT.get(net_result, "сетевая ошибка %d" % net_result)
+		last_error = "%s. Проверьте интернет-соединение. (%s)" % [reason, url]
 		return {"ok": false}
 	if status == 401 or status == 403:
-		last_error = "Invalid or expired OAuth token (HTTP %d)" % status
+		last_error = "Токен недействителен или истёк (HTTP %d)" % status
 		authorization_failed.emit()
 		return {"ok": false, "auth": false}
 	if status < 200 or status >= 300:
-		last_error = "HTTP %d for %s" % [status, url]
+		last_error = "Ошибка HTTP %d: %s" % [status, url]
 		return {"ok": false, "status": status}
 	last_error = ""
 	return {"ok": true, "status": status, "body": body}
@@ -85,7 +94,7 @@ func _get_json(url: String, authorize := true) -> Variant:
 		return null
 	var data: Variant = JSON.parse_string(res["body"].get_string_from_utf8())
 	if data == null:
-		last_error = "Invalid JSON from " + url
+		last_error = "Некорректный ответ сервера: " + url
 	return data
 
 
@@ -95,7 +104,7 @@ func fetch_uid() -> int:
 		return 0
 	uid = int(data.get("uid", 0))
 	if uid == 0:
-		last_error = "No uid in /account/status"
+		last_error = "Не удалось получить uid пользователя"
 	return uid
 
 
@@ -190,7 +199,7 @@ func get_download_info(track_id: int) -> Dictionary:
 		return {}
 	var infos: Array = data.get("downloadInfo", [])
 	if infos.is_empty():
-		last_error = "Track %d is not available for download" % track_id
+		last_error = "Трек %d недоступен для скачивания" % track_id
 		return {}
 	var info_url := ""
 	var best_bitrate := -1
@@ -206,7 +215,7 @@ func get_download_info(track_id: int) -> Dictionary:
 	if info_url == "" and not infos.is_empty() and infos[0] is Dictionary:
 		info_url = infos[0].get("downloadInfoUrl", "")
 	if info_url == "":
-		last_error = "No downloadInfoUrl for track %d" % track_id
+		last_error = "Не найдена ссылка на скачивание трека %d" % track_id
 		return {}
 	var res := await _http_get(info_url, false)
 	if not res["ok"]:
@@ -217,7 +226,7 @@ func get_download_info(track_id: int) -> Dictionary:
 	var ts := _xml_tag(xml, "ts")
 	var s := _xml_tag(xml, "s")
 	if host == "" or path == "" or ts == "" or s == "":
-		last_error = "Bad download-info XML for track %d" % track_id
+		last_error = "Повреждённый ответ download-info для трека %d" % track_id
 		return {}
 	return {"host": host, "path": path, "ts": ts, "s": s}
 
@@ -251,6 +260,6 @@ func load_cover_texture(cover_url: String) -> Texture2D:
 		return null
 	var image := Image.new()
 	if image.load_jpg_from_buffer(res["body"]) != OK and image.load_png_from_buffer(res["body"]) != OK:
-		last_error = "Cannot decode cover image"
+		last_error = "Не удалось декодировать обложку"
 		return null
 	return ImageTexture.create_from_image(image)
