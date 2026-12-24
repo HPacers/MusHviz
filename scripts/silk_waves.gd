@@ -11,9 +11,11 @@ const PALETTES := [
 ]
 
 var _materials: Array[ShaderMaterial] = []
+var _base_speeds: Array[float] = []
 var _particles: GPUParticles3D
 var _process_material: ParticleProcessMaterial
 var _palette_index := 0
+var speed_scale := 1.0
 
 
 func _ready() -> void:
@@ -26,7 +28,8 @@ func _ready() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/silk_wave.gdshader")
 		mat.set_shader_parameter("layer_offset", i * 2.1)
-		mat.set_shader_parameter("layer_speed", 1.0 + i * 0.25)
+		_base_speeds.append(1.0 + i * 0.25)
+		mat.set_shader_parameter("layer_speed", _base_speeds[i])
 		_materials.append(mat)
 		var mesh_instance := MeshInstance3D.new()
 		mesh_instance.mesh = mesh
@@ -57,6 +60,8 @@ func _build_sparks() -> void:
 
 
 func _process(_delta: float) -> void:
+	for i in _materials.size():
+		_materials[i].set_shader_parameter("layer_speed", _base_speeds[i] * speed_scale)
 	if _process_material != null:
 		var boost := AudioAnalyzer.highs
 		_process_material.initial_velocity_min = 0.2 + boost * 1.5

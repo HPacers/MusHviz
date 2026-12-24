@@ -8,6 +8,7 @@ const AudioFileLoader = preload("res://scripts/audio_file_loader.gd")
 const YandexMusicClient = preload("res://scripts/yandex_music_client.gd")
 const LibraryPanel = preload("res://scripts/library_panel.gd")
 const SilkWaves = preload("res://scripts/silk_waves.gd")
+const NeonMode = preload("res://scripts/neon_mode.gd")
 
 var music_player: AudioStreamPlayer
 var mic_player: AudioStreamPlayer
@@ -22,8 +23,12 @@ var library_panel: PanelContainer
 
 var yandex: Node
 var silk: Node3D
+var neon: Node3D
 var _env: Environment
+var _camera: Camera3D
 var _camera_rig: Node3D
+var _mode := 0 # 0 = Silk Waves, 1 = Neon
+var mode_button: Button
 
 var _queue: Array = []
 var _queue_index := -1
@@ -50,8 +55,9 @@ func _ready() -> void:
 	_build_world()
 	_build_audio()
 	_build_hud()
-	get_viewport().size_changed.connect(_apply_safe_area)
+	get_viewport().size_changed.connect(_on_viewport_resized)
 	_apply_safe_area()
+	neon.resize(get_viewport().get_visible_rect().size)
 	_request_audio_permissions()
 
 
@@ -78,13 +84,17 @@ func _build_world() -> void:
 
 	_camera_rig = Node3D.new()
 	add_child(_camera_rig)
-	var camera := Camera3D.new()
-	camera.position = Vector3(0.0, 0.0, 3.0)
-	camera.current = true
-	_camera_rig.add_child(camera)
+	_camera = Camera3D.new()
+	_camera.position = Vector3(0.0, 0.0, 3.0)
+	_camera.current = true
+	_camera_rig.add_child(_camera)
 
 	silk = SilkWaves.new()
 	add_child(silk)
+
+	neon = NeonMode.new()
+	add_child(neon)
+	neon.setup(_camera)
 
 
 func _build_audio() -> void:
@@ -119,6 +129,8 @@ func _build_hud() -> void:
 	top.add_child(_make_button("Yandex", _on_yandex_pressed))
 	top.add_child(_make_button("Files", _on_files_pressed))
 	top.add_child(_make_button("Mic", _on_mic_pressed))
+	mode_button = _make_button("Mode: Silk", _on_mode_pressed)
+	top.add_child(mode_button)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -191,6 +203,38 @@ func _process(_delta: float) -> void:
 	if (not library_panel.visible and _hud_visible()
 			and Time.get_ticks_msec() - _last_input_msec > 4000):
 		_set_hud_visible(false)
+	_read_gamepad()
+
+
+func _read_gamepad() -> void:
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return
+	var dev: int = pads[0]
+	var lx := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
+	var ly := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
+	if absf(lx) > 0.2:
+		_camera_rig.rotation.y -= lx * 0.03
+	if absf(ly) > 0.2:
+		_camera_rig.rotation.x = clampf(_camera_rig.rotation.x - ly * 0.03, -0.6, 0.6)
+	var rt := Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT)
+	var lt := Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT)
+	if rt > 0.01:
+		_env.glow_intensity = clampf(0.5 + rt * 2.0, 0.1, 3.0)
+	if lt > 0.01 and _mode == 0:
+		silk.speed_scale = 1.0 + lt * 2.0
+
+
+func _on_mode_pressed() -> void:
+	_mode = 1 - _mode
+	silk.visible = _mode == 0
+	neon.set_active(_mode == 1)
+	mode_button.text = "Mode: Neon" if _mode == 1 else "Mode: Silk"
+
+
+func _on_viewport_resized() -> void:
+	_apply_safe_area()
+	neon.resize(get_viewport().get_visible_rect().size)
 
 
 func _hud_visible() -> bool:
@@ -204,7 +248,9 @@ func _set_hud_visible(visible: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	_last_input_msec = Time.get_ticks_msec()
-	if event is InputEventScreenTouch:
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
+		_flash_current_mode()
+	elif event is InputEventScreenTouch:
 		if event.pressed:
 			_touches[event.index] = event.position
 			_touch_start[event.index] = event.position
@@ -227,6 +273,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_camera_rig.rotation.y -= event.relative.x * 0.005
 			_camera_rig.rotation.x = clampf(
 				_camera_rig.rotation.x - event.relative.y * 0.005, -0.6, 0.6)
+			if _mode == 1:
+				neon.add_swirl(event.relative.x * 0.0008)
 		elif _touches.size() == 2:
 			var dist := _pinch_distance()
 			if _last_pinch_dist > 0.0 and dist > 0.0:
@@ -247,13 +295,20 @@ func _on_tap() -> void:
 	if now - _last_tap_msec < 300:
 		# Двойной тап: вспышка частиц + смена палитры; отмена отложенного одиночного тапа.
 		_last_tap_msec = 0
-		silk.flash()
+		_flash_current_mode()
 		return
 	_last_tap_msec = now
 	# Небольшая пауза, чтобы отличить одиночный тап от двойного.
 	await get_tree().create_timer(0.3).timeout
 	if _last_tap_msec == now:
 		_set_hud_visible(not _hud_visible())
+
+
+func _flash_current_mode() -> void:
+	if _mode == 1:
+		neon.flash()
+	else:
+		silk.flash()
 
 
 func _request_audio_permissions() -> void:
