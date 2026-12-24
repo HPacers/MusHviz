@@ -1,0 +1,38 @@
+; Engine configuration file.
+; MusHviz — Stage 1 (Android / Mobile renderer)
+config_version=5
+
+[application]
+
+config/name="MusHviz"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "Mobile")
+
+[autoload]
+
+AudioAnalyzer="*res://scripts/audio_analyzer.gd"
+
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=6
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+environment/defaults/default_clear_color=Color(0.005, 0.008, 0.02, 1)
+
+[shader_globals]
+
+sub_bass={"type":"float","value":0.0}
+bass={"type":"float","value":0.0}
+mids={"type":"float","value":0.0}
+highs={"type":"float","value":0.0}
+energy={"type":"float","value":0.0}
+beat={"type":"float","value":0.0}
