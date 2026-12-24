@@ -96,12 +96,19 @@ func _make_button(text: String) -> Button:
 
 
 func _on_save_token() -> void:
-	client.save_token(_token_edit.text)
-	if client.last_error != "":
+	var clean: String = client.sanitize_token(_token_edit.text)
+	if clean == "":
+		_status.text = "Вставьте OAuth-токен"
+		return
+	_status.text = "Проверка токена..."
+	var ok: bool = await client.validate_token(clean)
+	if not ok:
 		_status.text = client.last_error
-	else:
-		_status.text = "Токен сохранён"
-		refresh()
+		return
+	client.save_token(clean)
+	_token_edit.text = clean
+	_status.text = "Токен сохранён и работает"
+	refresh()
 
 
 func _on_search_pressed() -> void:

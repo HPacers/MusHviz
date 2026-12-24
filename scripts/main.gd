@@ -22,6 +22,9 @@ var cover_rect: TextureRect
 var file_dialog: FileDialog
 var hud_root: Control
 var library_panel: PanelContainer
+var _drawer: Control
+var _drawer_open := true
+var menu_button: Button
 
 var yandex: Node
 var silk: Node3D
@@ -125,10 +128,16 @@ func _build_hud() -> void:
 	hud_root.theme = UiTheme.build()
 	layer.add_child(hud_root)
 
+	# HUD — выдвижная панель: при закрытии уезжает вниз, кнопка «Меню» остаётся.
+	_drawer = Control.new()
+	_drawer.name = "Drawer"
+	_drawer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.add_child(_drawer)
+
 	var margin := MarginContainer.new()
 	margin.name = "SafeArea"
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hud_root.add_child(margin)
+	_drawer.add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 16)
@@ -202,13 +211,24 @@ func _build_hud() -> void:
 	library_panel.tracks_loaded.connect(_on_tracks_loaded)
 	hud_root.add_child(library_panel)
 
+	# Кнопка-ручка всегда видна, даже когда HUD задвинут.
+	menu_button = Button.new()
+	menu_button.text = "Меню"
+	menu_button.custom_minimum_size = Vector2(0, UiTheme.BUTTON_HEIGHT)
+	menu_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE)
+	menu_button.pressed.connect(_toggle_drawer)
+	hud_root.add_child(menu_button)
+	menu_button.position += Vector2(-12, 0)
+
 	file_dialog = FileDialog.new()
-	file_dialog.use_native_dialog = true
+	file_dialog.use_native_dialog = false
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.filters = PackedStringArray(["*.mp3, *.ogg, *.wav ; Audio files"])
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.title = "Открыть аудиофайл"
 	file_dialog.size = Vector2i(900, 600)
+	if OS.get_name() == "Android" and DirAccess.dir_exists_absolute("/storage/emulated/0"):
+		file_dialog.current_dir = "/storage/emulated/0"
 	file_dialog.files_selected.connect(_on_files_selected)
 	add_child(file_dialog)
 
@@ -237,7 +257,7 @@ func _apply_safe_area() -> void:
 	var area := DisplayServer.get_display_safe_area()
 	var area_pos := Vector2(area.position.x / sx, area.position.y / sy)
 	var area_end := Vector2(area.end.x / sx, area.end.y / sy)
-	var margin := hud_root.get_node("SafeArea") as MarginContainer
+	var margin := hud_root.get_node("Drawer/SafeArea") as MarginContainer
 	margin.add_theme_constant_override("margin_left", int(area_pos.x) + 16)
 	margin.add_theme_constant_override("margin_top", int(area_pos.y) + 16)
 	margin.add_theme_constant_override("margin_right", int(logical.x - area_end.x) + 16)
@@ -245,10 +265,6 @@ func _apply_safe_area() -> void:
 
 
 func _process(_delta: float) -> void:
-	# Автоскрытие HUD через 4 с бездействия, если закрыта панель библиотеки.
-	if (not library_panel.visible and _hud_visible()
-			and Time.get_ticks_msec() - _last_input_msec > 4000):
-		_set_hud_visible(false)
 	_read_gamepad()
 
 
@@ -288,15 +304,17 @@ func _on_library_close() -> void:
 func _on_viewport_resized() -> void:
 	_apply_safe_area()
 	neon.resize(get_viewport().get_visible_rect().size)
+	if not _drawer_open:
+		_drawer.position.y = get_viewport().get_visible_rect().size.y
 
 
-func _hud_visible() -> bool:
-	return hud_root.get_node("SafeArea").visible
-
-
-func _set_hud_visible(visible: bool) -> void:
-	hud_root.get_node("SafeArea").visible = visible
-	_last_input_msec = Time.get_ticks_msec()
+func _toggle_drawer() -> void:
+	_drawer_open = not _drawer_open
+	var target_y := 0.0
+	if not _drawer_open:
+		target_y = get_viewport().get_visible_rect().size.y
+	var tween := create_tween()
+	tween.tween_property(_drawer, "position:y", target_y, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -354,7 +372,7 @@ func _on_tap() -> void:
 	# Небольшая пауза, чтобы отличить одиночный тап от двойного.
 	await get_tree().create_timer(0.3).timeout
 	if _last_tap_msec == now:
-		_set_hud_visible(not _hud_visible())
+		_toggle_drawer()
 
 
 func _flash_current_mode() -> void:
@@ -373,7 +391,7 @@ func _request_audio_permissions() -> void:
 	OS.request_permissions()
 
 
-func _mic_permission_granted() -> bool:
+func _has_permission(permission: String) -> bool:
 	if OS.get_name() != "Android":
 		return true
 	# Android-only API, поэтому вызываем динамически, чтобы скрипт
@@ -381,7 +399,11 @@ func _mic_permission_granted() -> bool:
 	if not OS.has_method("get_granted_permissions"):
 		return false
 	var granted: PackedStringArray = OS.call("get_granted_permissions")
-	return granted.has("android.permission.RECORD_AUDIO")
+	return granted.has(permission)
+
+
+func _mic_permission_granted() -> bool:
+	return _has_permission("android.permission.RECORD_AUDIO")
 
 
 func _on_yandex_pressed() -> void:
@@ -449,6 +471,11 @@ func _preload_neighbor() -> void:
 
 
 func _on_files_pressed() -> void:
+	if (not _has_permission("android.permission.READ_MEDIA_AUDIO")
+			and not _has_permission("android.permission.READ_EXTERNAL_STORAGE")):
+		_request_audio_permissions()
+		status_label.text = "Разрешите доступ к медиа, затем нажмите «Файлы» снова"
+		return
 	file_dialog.popup_centered()
 
 

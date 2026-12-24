@@ -30,8 +30,29 @@ func is_authorized() -> bool:
 	return token != ""
 
 
+## Очищает токен от пробелов, кавычек и префиксов «OAuth» / «Bearer».
+static func sanitize_token(raw: String) -> String:
+	var clean := raw.strip_edges().trim_prefix("\"").trim_prefix("'").trim_suffix("\"").trim_suffix("'")
+	if clean.begins_with("OAuth "):
+		clean = clean.substr(6).strip_edges()
+	elif clean.begins_with("Bearer "):
+		clean = clean.substr(7).strip_edges()
+	return clean
+
+
+## Проверяет токен запросом /account/status, не сохраняя его.
+func validate_token(p_token: String) -> bool:
+	var old_token := token
+	token = p_token
+	uid = 0
+	var ok := await fetch_uid() != 0
+	if not ok:
+		token = old_token
+	return ok
+
+
 func save_token(new_token: String) -> void:
-	token = new_token.strip_edges()
+	token = sanitize_token(new_token)
 	var config := ConfigFile.new()
 	config.set_value("yandex", "token", token)
 	var err := config.save(CONFIG_PATH)
@@ -78,7 +99,7 @@ func _http_get(url: String, authorize := true) -> Dictionary:
 		last_error = "%s. Проверьте интернет-соединение. (%s)" % [reason, url]
 		return {"ok": false}
 	if status == 401 or status == 403:
-		last_error = "Токен недействителен или истёк (HTTP %d)" % status
+		last_error = "Сервер отклонил токен (HTTP %d). Проверьте, что он скопирован полностью, без префикса «OAuth» и лишних пробелов" % status
 		authorization_failed.emit()
 		return {"ok": false, "auth": false}
 	if status < 200 or status >= 300:
