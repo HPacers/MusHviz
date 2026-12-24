@@ -478,6 +478,11 @@ func _preload_neighbor() -> void:
 
 
 func _on_files_pressed() -> void:
+	if OS.get_name() == "Android":
+		# FileAccessAndroid в Godot 4.3 читает только ассеты из APK,
+		# внешние файлы телефона через FileAccess прочитать нельзя.
+		status_label.text = "На Android Godot 4.3 не читает внешние аудиофайлы (только ассеты из APK). Используйте «Яндекс» или «Микрофон»."
+		return
 	if (not _has_permission("android.permission.READ_MEDIA_AUDIO")
 			and not _has_permission("android.permission.READ_EXTERNAL_STORAGE")):
 		_request_audio_permissions()

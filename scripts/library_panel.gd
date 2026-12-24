@@ -107,7 +107,11 @@ func _on_save_token() -> void:
 		return
 	client.save_token(clean)
 	_token_edit.text = clean
-	_status.text = "Токен сохранён и работает"
+	if OS.get_name() == "Android":
+		# FileAccessAndroid не умеет писать в user://, токен живёт только в памяти.
+		_status.text = "Токен работает в этой сессии. Godot на Android не сохраняет user:// между перезапусками."
+	else:
+		_status.text = "Токен сохранён и работает"
 	refresh()
 
 
