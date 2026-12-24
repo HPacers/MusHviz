@@ -1,21 +1,37 @@
 extends Node3D
-## MusHviz — Этап 1.
+## MusHviz — Этап 2.
 ## Вся сцена собирается кодом (в .tscn только корневой узел):
 ## WorldEnvironment (ACES + HDR Glow), камера, тестовые HDR-столбцы,
-## плееры Music/Mic и минимальный тач-HUD с Safe Area.
+## плееры Music/Mic, Yandex Music client, библиотека и HUD с Safe Area.
 
 const AudioFileLoader = preload("res://scripts/audio_file_loader.gd")
+const YandexMusicClient = preload("res://scripts/yandex_music_client.gd")
+const LibraryPanel = preload("res://scripts/library_panel.gd")
 
 var music_player: AudioStreamPlayer
 var mic_player: AudioStreamPlayer
 var play_pause_button: Button
 var track_label: Label
+var artist_label: Label
+var status_label: Label
+var cover_rect: TextureRect
 var file_dialog: FileDialog
 var hud_root: Control
+var library_panel: PanelContainer
+
+var yandex: Node
+var _queue: Array = []
+var _queue_index := -1
+var _yandex_active := false
+var _stream_cache := {}
+var _preloading := false
 
 
 func _ready() -> void:
 	DisplayServer.screen_set_keep_on(true)
+	yandex = YandexMusicClient.new()
+	add_child(yandex)
+	yandex.authorization_failed.connect(_on_auth_failed)
 	_build_world()
 	_build_audio()
 	_build_hud()
@@ -88,23 +104,43 @@ func _build_hud() -> void:
 
 	var top := HBoxContainer.new()
 	vbox.add_child(top)
+	top.add_child(_make_button("Yandex", _on_yandex_pressed))
 	top.add_child(_make_button("Files", _on_files_pressed))
 	top.add_child(_make_button("Mic", _on_mic_pressed))
-	var yandex := _make_button("Yandex (Stage 2)", Callable())
-	yandex.disabled = true
-	top.add_child(yandex)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(spacer)
 
+	status_label = Label.new()
+	vbox.add_child(status_label)
+
 	var bottom := HBoxContainer.new()
 	vbox.add_child(bottom)
+	cover_rect = TextureRect.new()
+	cover_rect.custom_minimum_size = Vector2(64, 64)
+	cover_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bottom.add_child(cover_rect)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(titles)
+	track_label = Label.new()
+	track_label.text = "MusHviz — Stage 2"
+	titles.add_child(track_label)
+	artist_label = Label.new()
+	artist_label.text = ""
+	titles.add_child(artist_label)
 	play_pause_button = _make_button("Play", _on_play_pause)
 	bottom.add_child(play_pause_button)
-	track_label = Label.new()
-	track_label.text = "MusHviz — Stage 1"
-	bottom.add_child(track_label)
+
+	library_panel = LibraryPanel.new()
+	library_panel.client = yandex
+	library_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	library_panel.visible = false
+	library_panel.track_selected.connect(_on_yandex_track_selected)
+	library_panel.tracks_loaded.connect(_on_tracks_loaded)
+	hud_root.add_child(library_panel)
 
 	file_dialog = FileDialog.new()
 	file_dialog.use_native_dialog = true
@@ -155,6 +191,70 @@ func _mic_permission_granted() -> bool:
 	return granted.has("android.permission.RECORD_AUDIO")
 
 
+func _on_yandex_pressed() -> void:
+	library_panel.visible = not library_panel.visible
+	if library_panel.visible and yandex.is_authorized():
+		library_panel.refresh()
+
+
+func _on_auth_failed() -> void:
+	status_label.text = "Yandex token invalid or expired — check the token field"
+
+
+func _on_tracks_loaded(tracks: Array) -> void:
+	_queue = tracks
+	_queue_index = -1
+
+
+func _on_yandex_track_selected(track: Dictionary) -> void:
+	_queue_index = _queue.find(track)
+	await _play_yandex_track(track)
+	_preload_neighbor()
+
+
+func _play_yandex_track(track: Dictionary) -> void:
+	_yandex_active = true
+	status_label.text = "Loading: " + track["title"]
+	var stream: AudioStreamMP3 = _stream_cache.get(track["id"])
+	if stream == null:
+		stream = await yandex.download_track(track["id"])
+	if stream == null:
+		status_label.text = "Unavailable: " + yandex.last_error
+		return
+	mic_player.stop()
+	music_player.stream = stream
+	music_player.play()
+	AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_MUSIC)
+	track_label.text = track["title"]
+	artist_label.text = track["artist"]
+	play_pause_button.text = "Pause"
+	status_label.text = ""
+	_load_cover(track["cover"])
+
+
+func _load_cover(cover_url: String) -> void:
+	if cover_url == "":
+		cover_rect.texture = null
+		return
+	var texture: Texture2D = await yandex.load_cover_texture(cover_url)
+	if texture != null:
+		cover_rect.texture = texture
+
+
+## Предзагрузка следующего трека в очереди, чтобы не было пауз.
+func _preload_neighbor() -> void:
+	if _preloading or not _yandex_active or _queue_index + 1 >= _queue.size():
+		return
+	var next_track: Dictionary = _queue[_queue_index + 1]
+	if _stream_cache.has(next_track["id"]):
+		return
+	_preloading = true
+	var stream: AudioStreamMP3 = await yandex.download_track(next_track["id"])
+	_preloading = false
+	if stream != null:
+		_stream_cache[next_track["id"]] = stream
+
+
 func _on_files_pressed() -> void:
 	file_dialog.popup_centered()
 
@@ -164,27 +264,33 @@ func _on_files_selected(paths: PackedStringArray) -> void:
 		return
 	var stream := AudioFileLoader.load_audio(paths[0])
 	if stream == null:
-		track_label.text = "Cannot load: " + paths[0].get_file()
+		status_label.text = "Cannot load: " + paths[0].get_file()
 		return
+	_yandex_active = false
 	mic_player.stop()
 	music_player.stream = stream
 	music_player.play()
 	AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_MUSIC)
 	track_label.text = paths[0].get_file()
+	artist_label.text = "Local file"
 	play_pause_button.text = "Pause"
+	status_label.text = ""
 
 
 func _on_mic_pressed() -> void:
 	if not _mic_permission_granted():
 		_request_audio_permissions()
-		track_label.text = "Grant RECORD_AUDIO, then tap Mic again"
+		status_label.text = "Grant RECORD_AUDIO, then tap Mic again"
 		return
+	_yandex_active = false
 	music_player.stop()
 	if not mic_player.playing:
 		mic_player.play()
 	AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_MIC)
-	track_label.text = "Live mic input (silent to speakers)"
+	track_label.text = "Live mic input"
+	artist_label.text = "Silent to speakers"
 	play_pause_button.text = "Pause"
+	status_label.text = ""
 
 
 func _on_play_pause() -> void:
@@ -200,5 +306,10 @@ func _on_play_pause() -> void:
 
 
 func _on_track_finished() -> void:
-	play_pause_button.text = "Play"
-	AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_NONE)
+	if _yandex_active and _queue_index + 1 < _queue.size():
+		_queue_index += 1
+		await _play_yandex_track(_queue[_queue_index])
+		_preload_neighbor()
+	else:
+		play_pause_button.text = "Play"
+		AudioAnalyzer.set_source(AudioAnalyzer.SOURCE_NONE)

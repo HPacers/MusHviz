@@ -4,7 +4,7 @@
 Godot 4.3+, renderer **Mobile** (Vulkan), экспорт в **APK (Android, arm64-v8a)**.
 Всё нативно на GDScript + Godot Shading Language, без плагинов.
 
-## Этап 1 (текущий)
+## Этап 1
 
 - Проект под Android: Mobile renderer, ориентация Sensor (любая), `screen_keep_on`,
   export preset APK (arm64-v8a, immersive, keep screen on).
@@ -64,6 +64,25 @@ Godot сам добавляет в манифест `INTERNET` (HTTPRequest) и 
 - `Mic` → разрешить микрофон: столбцы реагируют на звук вокруг, из динамиков
   ничего не слышно.
 - `Play/Pause` управляет активным источником.
+
+## Этап 2 (ветка vibe/stage2-yandex-music, draft PR)
+
+- `scripts/yandex_music_client.gd` — нативный клиент на HTTPRequest:
+  - токен OAuth в `user://config.cfg` (поле с маскированием в HUD, без хардкода);
+  - `/account/status` (uid), `/users/{uid}/likes/tracks`, `/users/{uid}/playlists/list`,
+    `/users/{uid}/playlists/{uuid}`, `/search?type=track`;
+  - `/tracks/{id}/download-info` → `downloadInfoUrl` → XML `host/path/ts/s` →
+    MD5-подпись `("XGRlBW9FXlekgbPrRHuSiA" + path.substr(1) + s).md5_text()` →
+    `https://{host}/get-mp3/{sign}/{ts}{path}` → байты в `AudioStreamMP3.data`;
+  - обложки по `coverUri` (`%%` → `400x400`) в `Texture2D`;
+  - ошибки: 401/403 (сигнал `authorization_failed`), обрыв сети, недоступный трек.
+- `scripts/library_panel.gd` — панель библиотеки: токен, поиск, «Мне нравится», плейлисты.
+- `scripts/main.gd` — воспроизведение с Яндекс, обложка + название/исполнитель в HUD,
+  предзагрузка следующего трека в очереди и авто-переход к нему.
+
+Проверка сети без токена: запросы с невалидным токеном корректно возвращают
+понятную ошибку 401 (протестировано реальными HTTPS-запросами).
+Полный цикл скачивания MP3 требует валидного токена пользователя.
 
 ## Дальше
 
