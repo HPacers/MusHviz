@@ -9,6 +9,7 @@ const YandexMusicClient = preload("res://scripts/yandex_music_client.gd")
 const LibraryPanel = preload("res://scripts/library_panel.gd")
 const SilkWaves = preload("res://scripts/silk_waves.gd")
 const NeonMode = preload("res://scripts/neon_mode.gd")
+const OrbitalMode = preload("res://scripts/orbital_mode.gd")
 
 var music_player: AudioStreamPlayer
 var mic_player: AudioStreamPlayer
@@ -24,10 +25,11 @@ var library_panel: PanelContainer
 var yandex: Node
 var silk: Node3D
 var neon: Node3D
+var orbital: Node3D
 var _env: Environment
 var _camera: Camera3D
 var _camera_rig: Node3D
-var _mode := 0 # 0 = Silk Waves, 1 = Neon
+var _mode := 0 # 0 = Silk Waves, 1 = Neon, 2 = Orbital
 var mode_button: Button
 
 var _queue: Array = []
@@ -48,6 +50,7 @@ var _last_input_msec := 0
 
 func _ready() -> void:
 	DisplayServer.screen_set_keep_on(true)
+	Engine.max_fps = 60 # ограничение FPS для мобильного CPU/GPU и нагрева
 	_last_input_msec = Time.get_ticks_msec()
 	yandex = YandexMusicClient.new()
 	add_child(yandex)
@@ -95,6 +98,10 @@ func _build_world() -> void:
 	neon = NeonMode.new()
 	add_child(neon)
 	neon.setup(_camera)
+
+	orbital = OrbitalMode.new()
+	add_child(orbital)
+	orbital.setup(_env)
 
 
 func _build_audio() -> void:
@@ -221,15 +228,19 @@ func _read_gamepad() -> void:
 	var lt := Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT)
 	if rt > 0.01:
 		_env.glow_intensity = clampf(0.5 + rt * 2.0, 0.1, 3.0)
-	if lt > 0.01 and _mode == 0:
-		silk.speed_scale = 1.0 + lt * 2.0
+	if lt > 0.01:
+		if _mode == 0:
+			silk.speed_scale = 1.0 + lt * 2.0
+		elif _mode == 2:
+			orbital.spin_scale = 1.0 + lt * 2.0
 
 
 func _on_mode_pressed() -> void:
-	_mode = 1 - _mode
+	_mode = (_mode + 1) % 3
 	silk.visible = _mode == 0
 	neon.set_active(_mode == 1)
-	mode_button.text = "Mode: Neon" if _mode == 1 else "Mode: Silk"
+	orbital.set_active(_mode == 2)
+	mode_button.text = ["Mode: Silk", "Mode: Neon", "Mode: Orbital"][_mode]
 
 
 func _on_viewport_resized() -> void:
@@ -305,10 +316,13 @@ func _on_tap() -> void:
 
 
 func _flash_current_mode() -> void:
-	if _mode == 1:
-		neon.flash()
-	else:
-		silk.flash()
+	match _mode:
+		0:
+			silk.flash()
+		1:
+			neon.flash()
+		2:
+			orbital.flash()
 
 
 func _request_audio_permissions() -> void:

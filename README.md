@@ -112,6 +112,30 @@ Godot сам добавляет в манифест `INTERNET` (HTTPRequest) и 
 - Двойной тап / кнопка A геймпада — вспышка текущего режима.
 - Геймпад: левый стик — камера, правый триггер — bloom, левый триггер — скорость волн Silk.
 
+## Этап 5 (Orbital / Gaia + финальная полировка)
+
+- `scripts/orbital_mode.gd` — сфера 64x32 с `orbital_planet.gdshader`
+  (Fresnel-атмосфера, «огородние огни» на noise, energy-сетка от mids/beat),
+  4 вращающихся спектральных кольца: интенсивность каждого следует своей полосе
+  (sub_bass/bass/mids/highs), звёздное небо на `starfield.gdshader` (sky).
+- Кнопка Mode cycling: Silk → Neon → Orbital → Silk.
+- Двойной тап / кнопка A — вспышка текущего режима (в Orbital — пульс атмосферы).
+- Оптимизация: `Engine.max_fps = 60`, half-res фидбек, лёгкие шейдеры без циклов,
+  arm64-v8a только.
+
+## Чек-лист релизной сборки APK
+
+1. Godot 4.3+ → Editor → Manage Export Templates → установить Android templates.
+2. Export → Android (`export_presets.cfg` уже в проекте): arm64-v8a, `package/signed=true`,
+   `com.mushviz.app`, результат `build/MusHviz.apk`.
+   CLI: `godot --headless --export-release "Android" build/MusHviz.apk`.
+3. Для установки достаточно debug-подписи; для Google Play нужен собственный keystore.
+4. Права: INTERNET и RECORD_AUDIO добавляются манифестом автоматически,
+   опасные запрашиваются в рантайме; аудио с телефона читается через SAF.
+5. На устройстве проверить: 60 FPS и нагрев, Safe Area/вырезы, обе ориентации,
+   микрофон без эха, токен Яндекс в HUD, геймпад (если есть).
+6. Токен хранится только в `user://config.cfg` на устройстве, не в репозитории.
+
 ## Дальше
 
 - Этап 2: `YandexMusicClient.gd` (OAuth, плейлисты, MP3-поток, обложки) + мобильный HUD.
