@@ -1,12 +1,13 @@
 extends Node3D
-## MusHviz — Этап 2.
-## Вся сцена собирается кодом (в .tscn только корневой узел):
-## WorldEnvironment (ACES + HDR Glow), камера, тестовые HDR-столбцы,
-## плееры Music/Mic, Yandex Music client, библиотека и HUD с Safe Area.
+## MusHviz — Этап 3.
+## Сцена собирается кодом: WorldEnvironment (ACES + HDR Glow), Kamera-rig,
+## PS3 Silk Waves, плееры Music/Mic, Yandex client, библиотека и HUD.
+## Тач: тап — HUD, свайп — камера, pinch — bloom, двойной тап — вспышка+палитра.
 
 const AudioFileLoader = preload("res://scripts/audio_file_loader.gd")
 const YandexMusicClient = preload("res://scripts/yandex_music_client.gd")
 const LibraryPanel = preload("res://scripts/library_panel.gd")
+const SilkWaves = preload("res://scripts/silk_waves.gd")
 
 var music_player: AudioStreamPlayer
 var mic_player: AudioStreamPlayer
@@ -20,15 +21,29 @@ var hud_root: Control
 var library_panel: PanelContainer
 
 var yandex: Node
+var silk: Node3D
+var _env: Environment
+var _camera_rig: Node3D
+
 var _queue: Array = []
 var _queue_index := -1
 var _yandex_active := false
 var _stream_cache := {}
 var _preloading := false
 
+# Жесты и автоскрытие HUD
+var _touches := {}
+var _touch_start := {}
+var _touch_time := {}
+var _drag_distance := 0.0
+var _last_pinch_dist := 0.0
+var _last_tap_msec := 0
+var _last_input_msec := 0
+
 
 func _ready() -> void:
 	DisplayServer.screen_set_keep_on(true)
+	_last_input_msec = Time.get_ticks_msec()
 	yandex = YandexMusicClient.new()
 	add_child(yandex)
 	yandex.authorization_failed.connect(_on_auth_failed)
@@ -41,38 +56,35 @@ func _ready() -> void:
 
 
 func _build_world() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.005, 0.008, 0.02)
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.glow_hdr_threshold = 0.9
-	env.glow_hdr_scale = 2.0
-	env.glow_bloom = 0.05
-	env.set_glow_level(0, false)
-	env.set_glow_level(1, true)
-	env.set_glow_level(2, true)
-	env.set_glow_level(3, true)
-	env.set_glow_level(4, false)
-	env.set_glow_level(5, false)
-	env.set_glow_level(6, false)
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_COLOR
+	_env.background_color = Color(0.005, 0.008, 0.02)
+	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_env.glow_enabled = true
+	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	_env.glow_hdr_threshold = 0.9
+	_env.glow_hdr_scale = 2.0
+	_env.glow_bloom = 0.05
+	_env.set_glow_level(0, false)
+	_env.set_glow_level(1, true)
+	_env.set_glow_level(2, true)
+	_env.set_glow_level(3, true)
+	_env.set_glow_level(4, false)
+	_env.set_glow_level(5, false)
+	_env.set_glow_level(6, false)
 	var world_env := WorldEnvironment.new()
-	world_env.environment = env
+	world_env.environment = _env
 	add_child(world_env)
 
+	_camera_rig = Node3D.new()
+	add_child(_camera_rig)
 	var camera := Camera3D.new()
 	camera.position = Vector3(0.0, 0.0, 3.0)
-	add_child(camera)
+	camera.current = true
+	_camera_rig.add_child(camera)
 
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.4, 1.4)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/bands_debug.gdshader")
-	var mesh_instance := MeshInstance3D.new()
-	mesh_instance.mesh = quad
-	mesh_instance.material_override = mat
-	add_child(mesh_instance)
+	silk = SilkWaves.new()
+	add_child(silk)
 
 
 func _build_audio() -> void:
@@ -126,7 +138,7 @@ func _build_hud() -> void:
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(titles)
 	track_label = Label.new()
-	track_label.text = "MusHviz — Stage 2"
+	track_label.text = "MusHviz — Stage 3"
 	titles.add_child(track_label)
 	artist_label = Label.new()
 	artist_label.text = ""
@@ -172,6 +184,76 @@ func _apply_safe_area() -> void:
 	margin.add_theme_constant_override("margin_top", area.position.y)
 	margin.add_theme_constant_override("margin_right", int(viewport_size.x) - area.end.x)
 	margin.add_theme_constant_override("margin_bottom", int(viewport_size.y) - area.end.y)
+
+
+func _process(_delta: float) -> void:
+	# Автоскрытие HUD через 4 с бездействия, если закрыта панель библиотеки.
+	if (not library_panel.visible and _hud_visible()
+			and Time.get_ticks_msec() - _last_input_msec > 4000):
+		_set_hud_visible(false)
+
+
+func _hud_visible() -> bool:
+	return hud_root.get_node("SafeArea").visible
+
+
+func _set_hud_visible(visible: bool) -> void:
+	hud_root.get_node("SafeArea").visible = visible
+	_last_input_msec = Time.get_ticks_msec()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	_last_input_msec = Time.get_ticks_msec()
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touches[event.index] = event.position
+			_touch_start[event.index] = event.position
+			_touch_time[event.index] = Time.get_ticks_msec()
+			_drag_distance = 0.0
+			if _touches.size() == 2:
+				_last_pinch_dist = _pinch_distance()
+		else:
+			var started_time: int = _touch_time.get(event.index, 0)
+			_touches.erase(event.index)
+			_touch_start.erase(event.index)
+			_touch_time.erase(event.index)
+			if (_drag_distance < 24.0 and Time.get_ticks_msec() - started_time < 350
+					and _touches.is_empty()):
+				_on_tap()
+	elif event is InputEventScreenDrag:
+		_touches[event.index] = event.position
+		_drag_distance += event.relative.length()
+		if _touches.size() == 1:
+			_camera_rig.rotation.y -= event.relative.x * 0.005
+			_camera_rig.rotation.x = clampf(
+				_camera_rig.rotation.x - event.relative.y * 0.005, -0.6, 0.6)
+		elif _touches.size() == 2:
+			var dist := _pinch_distance()
+			if _last_pinch_dist > 0.0 and dist > 0.0:
+				_env.glow_intensity = clampf(
+					_env.glow_intensity * (dist / _last_pinch_dist), 0.1, 3.0)
+			_last_pinch_dist = dist
+
+
+func _pinch_distance() -> float:
+	var points := _touches.values()
+	if points.size() < 2:
+		return 0.0
+	return (points[0] as Vector2).distance_to(points[1] as Vector2)
+
+
+func _on_tap() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_tap_msec < 300:
+		# Двойной тап: вспышка частиц + смена палитры; отмена отложенного одиночного тапа.
+		_last_tap_msec = 0
+		silk.flash()
+		return
+	_last_tap_msec = now
+	# Небольшая пауза, чтобы отличить одиночный тап от двойного.
+	await get_tree().create_timer(0.3).timeout
+	if _last_tap_msec == now:
+		_set_hud_visible(not _hud_visible())
 
 
 func _request_audio_permissions() -> void:
